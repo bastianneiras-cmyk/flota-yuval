@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Dashboard · Flota Yuval</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+:root{--g:#2B2E31;--g2:#3A3E42;--gm:#5A6068;--ac:#9AA1A8;--r:#E3262B;--r2:#FCE9E9;--bg:#F2F3F5;--card:#fff;--tx:#2B2E31;--mu:#6B7178;--ln:#E3E5E8;--ok:#2E7D4F;--am:#9A6A12;--bl:#2B2E31;}
+*{box-sizing:border-box}html,body{margin:0}
+body{font-family:Inter,system-ui,sans-serif;background:var(--bg);color:var(--tx);font-size:14px;-webkit-text-size-adjust:100%}
+h1,h2,h3,.kv{font-family:"Barlow Condensed",Inter,sans-serif;letter-spacing:.3px}
+button,select,input{font:inherit}
+header{background:var(--g);color:#fff;padding:12px 16px;padding-top:max(12px,env(safe-area-inset-top));display:flex;align-items:center;gap:12px;position:sticky;top:0;z-index:20}
+header h1{margin:0;font-size:24px;line-height:1}
+header small{display:block;color:#AEB3B8;font-family:Inter;font-size:12px;margin-top:3px}
+header .sp{flex:1}
+.hb{background:var(--g2);color:#fff;border:0;border-radius:10px;padding:9px 12px;cursor:pointer;font-weight:600;white-space:nowrap}
+.hb.pri{background:var(--r)}
+.hb:disabled{opacity:.5}
+nav.sec{display:flex;gap:6px;overflow-x:auto;padding:8px 16px;background:#fff;border-bottom:1px solid var(--ln);position:sticky;top:58px;z-index:19}
+nav.sec a{padding:6px 12px;border-radius:999px;color:var(--tx);text-decoration:none;font-weight:600;font-size:13px;white-space:nowrap;background:var(--bg)}
+main{max-width:1400px;margin:0 auto;padding:14px 16px 60px}
+.card{background:var(--card);border-radius:14px;padding:14px;box-shadow:0 1px 2px rgba(0,0,0,.05)}
+.filtros{display:grid;gap:10px}
+.fila{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.chip{border:1px solid var(--ln);background:#fff;border-radius:999px;padding:7px 12px;cursor:pointer;font-weight:600;font-size:13px;color:var(--tx)}
+.chip.on{background:var(--g);border-color:var(--g);color:#fff}
+.grid-f{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px}
+label.f{display:flex;flex-direction:column;gap:3px;font-size:12px;font-weight:600;color:var(--mu);min-width:0}
+label.f select,label.f input{border:1px solid var(--ln);border-radius:9px;padding:8px;background:#fff;color:var(--tx);font-size:14px;min-width:0;width:100%}
+.toggle{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--mu)}
+#mas{display:none}#mas.ver{display:grid}
+.lbl-sec{font-size:12px;font-weight:600;color:var(--mu);margin-right:4px}
+h2{font-size:26px;margin:28px 0 10px;color:var(--g)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(225px,1fr));gap:10px}
+.kpi{background:#fff;color:var(--g);border-radius:14px;padding:14px;border:1px solid var(--ln)}
+.kpi.main{background:var(--g);color:#fff;border-color:var(--g)}
+.kpi .t{font-size:13px;color:var(--mu);font-weight:600}
+.kpi.main .t{color:#C9CDD1}
+.kpi .kv{font-size:28px;font-weight:700;margin-top:4px;line-height:1.05;white-space:nowrap}
+.kpi .s{font-size:12px;color:var(--mu);margin-top:4px}
+.kpi.main .s{color:#C9CDD1}
+.kpi .s b.al{color:var(--r)}
+.kpi.main .s b.al{color:#FF9C9F}
+.kpi.main .kv{color:#fff}
+.charts{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:12px}
+.ch h3{margin:0 0 8px;font-size:19px;color:var(--g)}
+.ch .cv{position:relative;height:280px}
+.charts>*,.grid2>*,.gest>*,.kpis>*{min-width:0}
+.ch .cv canvas{max-width:100%}
+main{overflow-x:hidden}
+.tw{overflow:auto;max-height:520px;border-radius:10px;border:1px solid var(--ln);background:#fff}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--ln);text-align:left;white-space:nowrap}
+th{background:#F7F8F9;position:sticky;top:0;z-index:1;font-size:12px;font-weight:600;color:var(--mu);cursor:pointer;user-select:none}
+th.n,td.n{text-align:right;font-variant-numeric:tabular-nums}
+tr.cl{cursor:pointer}tr.cl:hover td{background:#F4F5F6}
+tfoot td{font-weight:700;background:#F7F8F9;position:sticky;bottom:0}
+td.sticky,th.sticky{position:sticky;left:0;background:inherit;z-index:2}
+th.sticky{z-index:3;background:#F7F8F9}
+.thead{display:flex;gap:8px;align-items:center;margin-bottom:8px;flex-wrap:wrap}
+.thead h3{margin:0;font-size:19px;color:var(--g);flex:1}
+.buscar{border:1px solid var(--ln);border-radius:9px;padding:7px 10px;min-width:180px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fill,minmax(520px,1fr));gap:12px}
+.bar{height:6px;background:var(--ln);border-radius:4px;min-width:60px}.bar i{display:block;height:6px;background:var(--gm);border-radius:4px}
+.tag{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;background:#ECEEF0;color:var(--g)}
+.tag.rojo{background:var(--r2);color:var(--r)}.tag.am{background:#F3EEE3;color:var(--am)}.tag.ok{background:#E2F4EA;color:var(--ok)}
+.rojo{color:var(--r);font-weight:700}
+.muted{color:var(--mu)}.small{font-size:12px}
+a.lk{color:var(--g);font-weight:600;text-decoration:underline;text-decoration-color:var(--ac);text-underline-offset:2px}a.lk:hover{text-decoration-color:var(--g)}
+.vacio{padding:18px;text-align:center;color:var(--mu)}
+.est{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-top:10px}
+#cargando{position:fixed;inset:0;background:rgba(242,243,245,.6);display:none;align-items:center;justify-content:center;z-index:50}
+#cargando.ver{display:flex}
+.spin{width:42px;height:42px;border:4px solid var(--ln);border-top-color:var(--r);border-radius:50%;animation:g 1s linear infinite}
+@keyframes g{to{transform:rotate(360deg)}}
+#err{display:none;background:var(--r2);color:var(--r);padding:10px 14px;border-radius:10px;margin-bottom:10px;font-weight:600}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;z-index:40;align-items:flex-end;justify-content:center}
+.modal.ver{display:flex}
+.modal .box{background:var(--bg);width:min(1100px,100%);max-height:92vh;overflow:auto;border-radius:16px 16px 0 0;padding:0 0 20px}
+.modal .mh{background:var(--g);color:#fff;padding:14px 16px;display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:5}
+.modal .mh h3{margin:0;font-size:22px;flex:1}
+.modal .mb{padding:14px 16px}
+.gest{display:grid;grid-template-columns:repeat(auto-fill,minmax(520px,1fr));gap:12px}
+@media (max-width:700px){
+  .charts,.grid2,.gest{grid-template-columns:1fr}
+  .kpis{grid-template-columns:1fr 1fr}
+  .kpi .kv{font-size:20px}
+  .kpi{padding:12px}
+  .grid-f{grid-template-columns:1fr 1fr}
+  .ch .cv{height:240px}
+  header h1{font-size:18px}
+  .hb{padding:8px 10px}
+  #btnXls span{display:none}
+  nav.sec{top:54px}
+}
+@media (min-width:1000px){.modal{align-items:center}.modal .box{border-radius:16px}}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>Dashboard de flota</h1><small>Mantenimiento Yuval</small></div>
+  <div class="sp"></div>
+  <button class="hb" id="btnRec" title="Leer de nuevo la planilla">↻ Recargar</button>
+  <button class="hb pri" id="btnXls">⬇<span> Excel</span></button>
+</header>
+<nav class="sec">
+  <a href="#s-kpi">Resumen</a><a href="#s-graf">Gráficos</a><a href="#s-movil">Por móvil</a><a href="#s-cond">Por conductor</a>
+  <a href="#s-resp">Responsables</a><a href="#s-mes">Mensual</a><a href="#s-gest">Gestión</a>
+</nav>
+<main>
+  <div id="err"></div>
+  <section class="card filtros">
+    <div class="fila"><span class="lbl-sec">Período</span>
+      <button class="chip" data-at="mes">Este mes</button><button class="chip" data-at="mesPasado">Mes pasado</button>
+      <button class="chip" data-at="anio">Este año</button><button class="chip" data-at="anioPasado">Año pasado</button>
+      <button class="chip" data-at="90">Últimos 90 días</button><button class="chip" data-at="pers">Personalizado</button>
+    </div>
+    <div class="grid-f">
+      <label class="f">Desde<input type="date" id="fDesde"></label>
+      <label class="f">Hasta<input type="date" id="fHasta"></label>
+      <label class="f">N° Móvil<select id="fMovil"></select></label>
+      <label class="f">Conductor<select id="fConductor"></select></label>
+    </div>
+    <div class="fila">
+      <span class="lbl-sec">Agrupar</span><button class="chip" data-ag="dia">Día</button><button class="chip" data-ag="mes">Mes</button><button class="chip" data-ag="anio">Año</button>
+      <span class="lbl-sec" style="margin-left:10px">Valor</span><button class="chip" data-va="bruto">Bruto</button><button class="chip" data-va="neto">Neto</button>
+      <span style="flex:1"></span><button class="chip" id="btnMas">Más filtros ▾</button>
+    </div>
+    <div id="mas" class="grid-f">
+      <label class="f">Zonal<select id="fZonal"></select></label>
+      <label class="f">Sucursal<select id="fSucursal"></select></label>
+      <label class="f">Tipo equipo<select id="fTipo"></select></label>
+      <label class="f">Responsable de compra<select id="fResponsable"></select></label>
+      <label class="f">Categoría<select id="fCategoria"></select></label>
+      <label class="f">Tipo mantenimiento<select id="fTipoMant"></select></label>
+      <label class="f">Proveedor<select id="fProveedor"></select></label>
+      <label class="f">Estado pago<select id="fEstadoPago"></select></label>
+      <label class="toggle"><input type="checkbox" id="fBorr"> Incluir OT en borrador</label>
+      <label class="toggle"><input type="checkbox" id="fAnul"> Incluir gastos anulados</label>
+    </div>
+    <div class="est"><span class="muted small" id="meta">Cargando…</span><button class="chip" id="btnLimpiar">Limpiar filtros</button></div>
+  </section>
+
+  <h2 id="s-kpi">Resumen</h2>
+  <div class="kpis" id="kpis"></div>
+
+  <h2 id="s-graf">Gráficos</h2>
+  <div class="charts">
+    <div class="card ch" style="grid-column:1/-1"><h3>Costo por período: OT vs gastos directos</h3><div class="cv" style="height:300px"><canvas id="cSerie"></canvas></div></div>
+    <div class="card ch"><h3>Top 10 móviles</h3><div class="cv"><canvas id="cTop"></canvas></div></div>
+    <div class="card ch"><h3>Por categoría</h3><div class="cv"><canvas id="cCat"></canvas></div></div>
+    <div class="card ch"><h3>Por tipo de mantenimiento</h3><div class="cv"><canvas id="cTipo"></canvas></div></div>
+    <div class="card ch"><h3>Por zonal / sucursal <button class="chip" id="btnZS" style="padding:3px 10px;font-size:12px">Ver sucursal</button></h3><div class="cv"><canvas id="cZon"></canvas></div></div>
+    <div class="card ch"><h3>Top 10 proveedores</h3><div class="cv"><canvas id="cProv"></canvas></div></div>
+  </div>
+
+  <h2 id="s-movil">Costo por móvil</h2>
+  <div class="card"><div class="thead"><h3 id="tMovilT"></h3><input class="buscar" id="bMovil" placeholder="Buscar móvil, patente, tipo…"></div><div class="tw" id="tMovil"></div></div>
+
+  <h2 id="s-cond">Costo por conductor</h2>
+  <div class="card"><div class="thead"><h3 id="tCondT"></h3><input class="buscar" id="bCond" placeholder="Buscar conductor…"></div><div class="tw" id="tCond"></div>
+    <p class="muted small" style="margin:8px 2px 0">El conductor sale de cada OT (se registra en cada una por la rotación). Los gastos directos no tienen conductor y van en su propia fila.</p></div>
+
+  <h2 id="s-resp">Costo por responsable</h2>
+  <div class="card"><div class="tw" id="tResp"></div>
+    <p class="muted small" style="margin:8px 2px 0">Responsable de compra = "Solicitado por" de los gastos directos. Supervisor = quien firma la OT como supervisor.</p></div>
+
+  <h2 id="s-mes">Resumen mensual</h2>
+  <div class="grid2">
+    <div class="card"><div class="thead"><h3>Móvil × período</h3></div><div class="tw" id="mMovil"></div></div>
+    <div class="card"><div class="thead"><h3>Conductor × período</h3></div><div class="tw" id="mCond"></div></div>
+  </div>
+
+  <h2 id="s-gest">Indicadores de gestión</h2>
+  <div class="kpis" id="kGest" style="margin-bottom:12px"></div>
+  <div class="gest">
+    <div class="card"><div class="thead"><h3>Vencimientos (próximos 30 días)</h3></div><div class="tw" id="gVenc"></div></div>
+    <div class="card"><div class="thead"><h3>OT abiertas hace más de 7 días</h3></div><div class="tw" id="gAb7"></div></div>
+    <div class="card"><div class="thead"><h3>Reincidencia (2+ correctivas)</h3></div><div class="tw" id="gRein"></div></div>
+    <div class="card"><div class="thead"><h3>Pagos pendientes vencidos</h3></div><div class="tw" id="gPend"></div></div>
+    <div class="card"><div class="thead"><h3>Gastos sin foto de respaldo</h3></div><div class="tw" id="gFoto"></div></div>
+    <div class="card"><div class="thead"><h3>OT cerradas sin firma del conductor</h3></div><div class="tw" id="gFirma"></div></div>
+  </div>
+</main>
+
+<div class="modal" id="modal"><div class="box"><div class="mh"><h3 id="mTit"></h3><button class="hb" id="mX">✕</button></div><div class="mb" id="mBody"></div></div></div>
+<div id="cargando"><div class="spin"></div></div>
+
+<script>
+(function () {
+  'use strict';
+  var $ = function (s) { return document.querySelector(s); };
+  var $$ = function (s) { return Array.prototype.slice.call(document.querySelectorAll(s)); };
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+  var miles = function (n) { var v = Math.round(Number(n) || 0); return (v < 0 ? '-' : '') + String(Math.abs(v)).replace(/\B(?=(\d{3})+(?!\d))/g, '.'); };
+  var clp = function (n) { return '$' + miles(n); };
+  var corto = function (n) { n = Number(n) || 0; return Math.abs(n) >= 1e6 ? '$' + (n / 1e6).toFixed(1).replace('.', ',') + 'M' : Math.abs(n) >= 1e3 ? '$' + Math.round(n / 1e3) + 'k' : '$' + miles(n); };
+  var pct = function (x) { return (x * 100).toFixed(1).replace('.', ',') + '%'; };
+  var fch = function (iso) { return iso ? iso.slice(8, 10) + '-' + iso.slice(5, 7) + '-' + iso.slice(0, 4) : ''; };
+  var MESES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+  var per = function (p) { return p.length === 7 ? MESES[+p.slice(5, 7) - 1] + ' ' + p.slice(2, 4) : p.length === 10 ? p.slice(8, 10) + '/' + p.slice(5, 7) : p; };
+  var hoy = new Date();
+  var iso = function (d) { return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); };
+  var PAL = ['#2B2E31', '#4A4F56', '#666C74', '#838991', '#A1A6AC', '#BEC2C6', '#D6D9DC', '#E8EAEC', '#9AA1A8', '#5A6068', '#C9CDD1'];
+
+  var LS = { get: function (k, d) { try { var v = localStorage.getItem('dfy_' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
+    set: function (k, v) { try { localStorage.setItem('dfy_' + k, JSON.stringify(v)); } catch (e) { } } };
+
+  var F = Object.assign({ atajo: 'mes', agrupar: 'mes', valor: 'bruto' }, LS.get('filtros', {}));
+  var D = null, charts = {}, verSucursal = false, ord = {};
+
+  function atajo(a) {
+    var y = hoy.getFullYear(), m = hoy.getMonth();
+    if (a === 'mes') return [iso(new Date(y, m, 1)), iso(hoy)];
+    if (a === 'mesPasado') return [iso(new Date(y, m - 1, 1)), iso(new Date(y, m, 0))];
+    if (a === 'anio') return [y + '-01-01', iso(hoy)];
+    if (a === 'anioPasado') return [(y - 1) + '-01-01', (y - 1) + '-12-31'];
+    if (a === '90') return [iso(new Date(hoy.getTime() - 89 * 864e5)), iso(hoy)];
+    return [F.desde, F.hasta];
+  }
+  if (F.atajo !== 'pers') { var r0 = atajo(F.atajo); F.desde = r0[0]; F.hasta = r0[1]; }
+
+  var SELS = { fMovil: 'movil', fConductor: 'conductor', fZonal: 'zonal', fSucursal: 'sucursal', fTipo: 'tipo', fResponsable: 'responsable',
+    fCategoria: 'categoria', fTipoMant: 'tipoMant', fProveedor: 'proveedor', fEstadoPago: 'estadoPago' };
+  var OPC = { fMovil: 'moviles', fConductor: 'conductores', fZonal: 'zonales', fSucursal: 'sucursales', fTipo: 'tipos', fResponsable: 'responsables',
+    fCategoria: 'categorias', fTipoMant: 'tiposMant', fProveedor: 'proveedores', fEstadoPago: 'estadosPago' };
+
+  function pintarFiltros() {
+    $('#fDesde').value = F.desde || ''; $('#fHasta').value = F.hasta || '';
+    $$('[data-at]').forEach(function (b) { b.classList.toggle('on', b.dataset.at === F.atajo); });
+    $$('[data-ag]').forEach(function (b) { b.classList.toggle('on', b.dataset.ag === F.agrupar); });
+    $$('[data-va]').forEach(function (b) { b.classList.toggle('on', b.dataset.va === F.valor); });
+    $('#fBorr').checked = !!F.incluirBorradores; $('#fAnul').checked = !!F.incluirAnulados;
+    if (Object.keys(SELS).some(function (k) { return F[SELS[k]] && ['fMovil', 'fConductor'].indexOf(k) < 0; })) $('#mas').classList.add('ver');
+  }
+  function llenarOpciones(o) {
+    Object.keys(OPC).forEach(function (id) {
+      var sel = $('#' + id), v = F[SELS[id]] || '';
+      sel.innerHTML = '<option value="">Todos</option>' + (o[OPC[id]] || []).map(function (x) {
+        var val = typeof x === 'object' ? x.v : x, t = typeof x === 'object' ? x.t : x;
+        return '<option value="' + esc(val) + '"' + (val === v ? ' selected' : '') + '>' + esc(t) + '</option>';
+      }).join('');
+    });
+  }
+
+  function cargar(recargar) {
+    LS.set('filtros', F);
+    $('#cargando').classList.add('ver'); $('#err').style.display = 'none'; $('#btnRec').disabled = true;
+    var f = Object.assign({}, F, { recargar: !!recargar });
+    google.script.run.withSuccessHandler(function (d) {
+      D = d; $('#cargando').classList.remove('ver'); $('#btnRec').disabled = false;
+      llenarOpciones(d.opciones); pintar();
+    }).withFailureHandler(function (e) {
+      $('#cargando').classList.remove('ver'); $('#btnRec').disabled = false;
+      $('#err').textContent = 'No se pudo cargar: ' + (e && e.message ? e.message : e); $('#err').style.display = 'block';
+    }).getDashboard(f);
+  }
+
+  // ───────── KPIs ─────────
+  function kpi(t, v, s, main) { return '<div class="kpi' + (main ? ' main' : '') + '"><div class="t">' + t + '</div><div class="kv">' + v + '</div><div class="s">' + (s || '') + '</div></div>'; }
+  function pintarKpis() {
+    var k = D.kpi, p = k.pendiente;
+    $('#kpis').innerHTML =
+      kpi('Costo total del período', clp(k.total), 'OT ' + clp(k.costoOT) + ' · Directos ' + clp(k.directos), true) +
+      kpi('OT y minutas', miles(k.nOT), k.cerradas + ' cerradas · ' + k.abiertas + ' abiertas · ' + clp(k.costoOT) + (k.nMinutas ? '<br>' + k.nSoloOT + ' OT · ' + k.nMinutas + ' minutas' : '')) +
+      kpi('Gastos directos', clp(k.directos), k.nDirectos + ' gastos sin OT') +
+      kpi('Repuestos', clp(k.repuestos), k.total ? pct(k.repuestos / k.total) + ' del total' : '') +
+      kpi('Servicios externos', clp(k.externos), 'Mano de obra externa y servicios' + (k.manoObra ? ' · M.O. ' + clp(k.manoObra) : '')) +
+      kpi('Pendiente de pago', clp(p.monto), p.n + ' docs' + (p.vencidos ? ' · <b class="al">' + p.vencidos + ' vencidos (' + clp(p.montoVencido) + ')</b>' : ' · sin vencidos')) +
+      kpi('Móviles detenidos', k.fueraServicio + ' <span style="font-size:16px">fuera de servicio</span>', k.conRestriccion + ' con restricción · ' + k.enTaller + ' en taller · flota ' + k.flota) +
+      kpi('Costo promedio por OT', clp(k.promedioOT), k.nOT ? 'sobre ' + k.nOT + ' registros' : '');
+    var m = D.meta;
+    $('#meta').innerHTML = 'Período ' + fch(m.filtros.desde) + ' al ' + fch(m.filtros.hasta) + ' · valores ' + (m.filtros.valor === 'neto' ? 'netos' : 'brutos (con IVA)') +
+      ' · datos leídos ' + esc(m.datosDe) + ' · ' + m.ms + ' ms · v' + esc(m.version);
+  }
+
+  // ───────── Gráficos ─────────
+  function chart(id, cfg) { if (charts[id]) charts[id].destroy(); charts[id] = new Chart(document.getElementById(id), cfg); }
+  var tick = { callback: function (v) { return corto(v); } };
+  var tipCLP = { callbacks: { label: function (c) { return (c.dataset.label ? c.dataset.label + ': ' : '') + (c.dataset.yAxisID === 'y2' ? c.raw + ' OT' : clp(c.raw)); } } };
+  function barH(id, l, color) {
+    chart(id, { type: 'bar', data: { labels: l.map(function (x) { return x.k.length > 34 ? x.k.slice(0, 33) + '…' : x.k; }), datasets: [{ data: l.map(function (x) { return x.v; }), backgroundColor: l.map(function (x, i) { return i === 0 ? '#E3262B' : '#5A6068'; }), borderRadius: 4 }] },
+      options: { indexAxis: 'y', maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: tipCLP }, scales: { x: { ticks: tick }, y: { ticks: { font: { size: 11 } } } } } });
+  }
+  function dona(id, l) {
+    var tot = l.reduce(function (s, x) { return s + x.v; }, 0);
+    chart(id, { type: 'doughnut', data: { labels: l.map(function (x) { return x.k; }), datasets: [{ data: l.map(function (x) { return x.v; }), backgroundColor: PAL, borderWidth: 1 }] },
+      options: { maintainAspectRatio: false, cutout: '58%', plugins: { legend: { position: 'right', labels: { boxWidth: 12, font: { size: 11 },
+        generateLabels: function (c) { return Chart.overrides.doughnut.plugins.legend.labels.generateLabels(c).map(function (it, i) { it.text = l[i].k + ' · ' + (tot ? pct(l[i].v / tot) : ''); return it; }); } } },
+        tooltip: { callbacks: { label: function (c) { return c.label + ': ' + clp(c.raw) + (tot ? ' (' + pct(c.raw / tot) + ')' : ''); } } } } } });
+  }
+  function pintarGraficos() {
+    var s = D.serie, g = D.graficos;
+    chart('cSerie', { data: { labels: s.map(function (x) { return per(x.periodo); }), datasets: [
+      { type: 'bar', label: 'Costo OT', data: s.map(function (x) { return x.ot; }), backgroundColor: '#2B2E31', stack: 'c', borderRadius: 3 },
+      { type: 'bar', label: 'Gastos directos', data: s.map(function (x) { return x.directos; }), backgroundColor: '#A1A6AC', stack: 'c', borderRadius: 3 },
+      { type: 'line', label: 'N° OT', data: s.map(function (x) { return x.nOT; }), borderColor: '#E3262B', backgroundColor: '#E3262B', yAxisID: 'y2', tension: .3, pointRadius: 3 }] },
+      options: { maintainAspectRatio: false, interaction: { mode: 'index', intersect: false }, plugins: { tooltip: tipCLP, legend: { labels: { boxWidth: 12 } } },
+        scales: { x: { stacked: true }, y: { stacked: true, ticks: tick }, y2: { position: 'right', beginAtZero: true, grid: { display: false }, ticks: { precision: 0 } } } } });
+    barH('cTop', g.topMoviles);
+    dona('cCat', g.categorias.slice(0, 10).concat(g.categorias.length > 10 ? [{ k: 'Otras', v: g.categorias.slice(10).reduce(function (a, x) { return a + x.v; }, 0) }] : []));
+    dona('cTipo', g.tiposMant);
+    barH('cZon', verSucursal ? g.sucursales : g.zonales);
+    barH('cProv', g.proveedores);
+  }
+
+  // ───────── Tablas ─────────
+  function tabla(cont, cols, filas, opt) {
+    opt = opt || {};
+    var o = ord[cont] || {};
+    if (o.k) filas = filas.slice().sort(function (a, b) { var x = a[o.k], y = b[o.k]; if (typeof x === 'number' || typeof y === 'number') return ((x || 0) - (y || 0)) * o.d; return String(x || '').localeCompare(String(y || ''), 'es') * o.d; });
+    var h = '<table><thead><tr>' + cols.map(function (c) { return '<th class="' + (c.n ? 'n' : '') + '" data-k="' + c.k + '">' + c.t + (o.k === c.k ? (o.d > 0 ? ' ▲' : ' ▼') : '') + '</th>'; }).join('') + '</tr></thead><tbody>';
+    h += filas.length ? filas.map(function (r, i) {
+      return '<tr' + (opt.clic ? ' class="cl" data-i="' + i + '"' : '') + '>' + cols.map(function (c) { return '<td class="' + (c.n ? 'n' : '') + '">' + (c.f ? c.f(r) : esc(r[c.k])) + '</td>'; }).join('') + '</tr>';
+    }).join('') : '<tr><td colspan="' + cols.length + '" class="vacio">Sin registros</td></tr>';
+    h += '</tbody>' + (opt.pie ? '<tfoot><tr>' + opt.pie + '</tr></tfoot>' : '') + '</table>';
+    var el = $('#' + cont); el.innerHTML = h;
+    $$('#' + cont + ' th').forEach(function (th) { th.onclick = function () { var k = th.dataset.k; ord[cont] = { k: k, d: o.k === k ? -o.d : -1 }; opt.repintar(); }; });
+    if (opt.clic) $$('#' + cont + ' tr.cl').forEach(function (tr) { tr.onclick = function () { opt.clic(filas[+tr.dataset.i]); }; });
+  }
+  var filtrar = function (filas, q, campos) { q = (q || '').toLowerCase().trim(); return !q ? filas : filas.filter(function (r) { return campos.some(function (c) { return String(r[c] || '').toLowerCase().indexOf(q) >= 0; }); }); };
+  var barra = function (x) { return '<div style="display:flex;align-items:center;gap:6px;justify-content:flex-end">' + pct(x) + '<div class="bar" style="width:60px"><i style="width:' + Math.min(100, x * 100 * 2) + '%"></i></div></div>'; };
+
+  function pintarMoviles() {
+    var fil = filtrar(D.porMovil, $('#bMovil').value, ['movil', 'patente', 'tipo', 'conductor', 'zonal']);
+    $('#tMovilT').textContent = D.porMovil.length + ' móviles con costo en el período';
+    tabla('tMovil', [
+      { k: 'movil', t: 'N° móvil', f: function (r) { return '<b>' + esc(r.movil) + '</b>'; } }, { k: 'patente', t: 'Patente' }, { k: 'tipo', t: 'Tipo' },
+      { k: 'conductor', t: 'Conductor asignado' }, { k: 'nOT', t: 'N° OT', n: 1 },
+      { k: 'costoOT', t: 'Costo OT', n: 1, f: function (r) { return clp(r.costoOT); } }, { k: 'directos', t: 'Gastos directos', n: 1, f: function (r) { return clp(r.directos); } },
+      { k: 'total', t: 'Total', n: 1, f: function (r) { return '<b>' + clp(r.total) + '</b>'; } }, { k: 'pct', t: '% total', n: 1, f: function (r) { return barra(r.pct); } },
+      { k: 'costoKm', t: '$/km', n: 1, f: function (r) { return r.costoKm ? clp(r.costoKm) + '<div class="muted small">' + miles(r.km) + ' km</div>' : '<span class="muted">—</span>'; } }
+    ], fil, { repintar: pintarMoviles, clic: detalleMovil,
+      pie: '<td colspan="4">Total</td><td class="n">' + miles(sumF(fil, 'nOT')) + '</td><td class="n">' + clp(sumF(fil, 'costoOT')) + '</td><td class="n">' + clp(sumF(fil, 'directos')) + '</td><td class="n">' + clp(sumF(fil, 'total')) + '</td><td></td><td></td>' });
+  }
+  function pintarConductores() {
+    var fil = filtrar(D.porConductor, $('#bCond').value, ['conductor']);
+    $('#tCondT').textContent = D.porConductor.length + ' conductores';
+    tabla('tCond', [
+      { k: 'conductor', t: 'Conductor', f: function (r) { return '<b>' + esc(r.conductor) + '</b>'; } },
+      { k: 'moviles', t: 'Móviles', f: function (r) { return esc(r.moviles.slice(0, 6).join(', ')) + (r.moviles.length > 6 ? ' +' + (r.moviles.length - 6) : ''); } },
+      { k: 'nOT', t: 'N° OT', n: 1, f: function (r) { return r.nDirectos ? r.nDirectos + ' gastos' : miles(r.nOT); } },
+      { k: 'total', t: 'Total', n: 1, f: function (r) { return '<b>' + clp(r.total) + '</b>'; } }, { k: 'pct', t: '% total', n: 1, f: function (r) { return barra(r.pct); } }
+    ], fil, { repintar: pintarConductores, clic: detalleConductor, pie: '<td colspan="3">Total</td><td class="n">' + clp(sumF(fil, 'total')) + '</td><td></td>' });
+  }
+  function pintarResp() {
+    tabla('tResp', [{ k: 'nombre', t: 'Nombre', f: function (r) { return '<b>' + esc(r.nombre) + '</b>'; } }, { k: 'rol', t: 'Rol', f: function (r) { return '<span class="tag' + (r.rol.indexOf('Super') === 0 ? '' : ' am') + '">' + esc(r.rol) + '</span>'; } },
+      { k: 'n', t: 'N° registros', n: 1 }, { k: 'total', t: 'Total', n: 1, f: function (r) { return '<b>' + clp(r.total) + '</b>'; } }], D.porResponsable, { repintar: pintarResp });
+  }
+  var sumF = function (a, k) { return a.reduce(function (s, r) { return s + (Number(r[k]) || 0); }, 0); };
+
+  function pintarMatriz(cont, m) {
+    if (!m.filas.length) { $('#' + cont).innerHTML = '<div class="vacio">Sin registros</div>'; return; }
+    var max = 0; m.filas.forEach(function (r) { r.vals.forEach(function (v) { if (v > max) max = v; }); });
+    var h = '<table><thead><tr><th class="sticky">' + (cont === 'mMovil' ? 'Móvil' : 'Conductor') + '</th>' + m.periodos.map(function (p) { return '<th class="n">' + per(p) + '</th>'; }).join('') + '<th class="n">Total</th></tr></thead><tbody>';
+    h += m.filas.map(function (r) {
+      return '<tr><td class="sticky" style="background:#fff"><b>' + esc(r.fila) + '</b></td>' + r.vals.map(function (v) {
+        var a = max ? v / max : 0;
+        return '<td class="n" style="' + (v ? 'background:rgba(43,46,49,' + (0.05 + a * 0.75).toFixed(2) + ');' + (a > 0.55 ? 'color:#fff' : '') : '') + '">' + (v ? corto(v) : '<span class="muted">·</span>') + '</td>';
+      }).join('') + '<td class="n"><b>' + clp(r.total) + '</b></td></tr>';
+    }).join('');
+    h += '</tbody><tfoot><tr><td class="sticky">Total</td>' + m.totales.map(function (v) { return '<td class="n">' + corto(v) + '</td>'; }).join('') + '<td class="n">' + clp(m.total) + '</td></tr></tfoot></table>';
+    $('#' + cont).innerHTML = h;
+  }
+
+  // ───────── Gestión ─────────
+  function lista(cont, cols, filas) {
+    $('#' + cont).innerHTML = '<table><thead><tr>' + cols.map(function (c) { return '<th class="' + (c.n ? 'n' : '') + '">' + c.t + '</th>'; }).join('') + '</tr></thead><tbody>' +
+      (filas.length ? filas.map(function (r) { return '<tr>' + cols.map(function (c) { return '<td class="' + (c.n ? 'n' : '') + '">' + (c.f ? c.f(r) : esc(r[c.k])) + '</td>'; }).join('') + '</tr>'; }).join('')
+        : '<tr><td colspan="' + cols.length + '" class="vacio">Nada pendiente 👍</td></tr>') + '</tbody></table>';
+  }
+  var linkPdf = function (r) { return r.pdf ? '<a class="lk" href="' + esc(r.pdf) + '" target="_blank" rel="noopener">' + esc(r.n) + '</a>' : esc(r.n); };
+  var linkFoto = function (r) { return r.foto ? '<a class="lk" href="' + esc(r.foto) + '" target="_blank" rel="noopener">' + esc(r.id) + '</a>' : esc(r.id); };
+  function pintarGestion() {
+    var g = D.gestion, venc = g.vencimientos.filter(function (v) { return v.vencido; }).length;
+    $('#kGest').innerHTML =
+      kpi('Vencimientos', venc + ' vencidos', (g.vencimientos.length - venc) + ' por vencer en 30 días') +
+      kpi('Tiempo promedio OT', g.horasPromedio != null ? String(g.horasPromedio).replace('.', ',') + ' h' : '—', g.nConHoras ? 'inicio → término, ' + g.nConHoras + ' OT' : 'sin OT con inicio y término') +
+      kpi('OT abiertas +7 días', String(g.abiertas7.length), 'pendientes de cierre') +
+      kpi('Control', String(g.sinFoto.length + g.sinFirma.length + g.pendVencidos.length), g.sinFoto.length + ' sin foto · ' + g.sinFirma.length + ' sin firma · ' + g.pendVencidos.length + ' pagos vencidos');
+    lista('gVenc', [{ t: 'Móvil', f: function (r) { return '<b>' + esc(r.movil) + '</b> <span class="muted small">' + esc(r.patente) + '</span>'; } }, { k: 'tipo', t: 'Documento' },
+      { t: 'Vence', f: function (r) { return r.fecha ? fch(r.fecha) : miles(r.proxKm) + ' km'; } },
+      { t: 'Estado', f: function (r) { return r.vencido ? '<span class="tag rojo">Vencido' + (r.dias != null ? ' hace ' + (-r.dias) + ' d' : ' (' + miles(r.km) + ' km)') + '</span>' : '<span class="tag am">' + (r.dias != null ? 'en ' + r.dias + ' días' : 'faltan ' + miles(r.faltan) + ' km') + '</span>'; } }], g.vencimientos);
+    lista('gAb7', [{ t: 'N° OT', f: linkPdf }, { k: 'movil', t: 'Móvil' }, { t: 'Emisión', f: function (r) { return fch(r.fecha); } }, { k: 'categoria', t: 'Categoría' },
+      { t: 'Días', n: 1, f: function (r) { return '<span class="rojo">' + r.dias + '</span>'; } }], g.abiertas7);
+    lista('gRein', [{ t: 'Móvil', f: function (r) { return '<b>' + esc(r.movil) + '</b> <span class="muted small">' + esc(r.patente) + '</span>'; } }, { k: 'n', t: 'Correctivas', n: 1 },
+      { k: 'categorias', t: 'Categorías' }, { t: 'Costo', n: 1, f: function (r) { return clp(r.total); } }], g.reincidencia);
+    lista('gPend', [{ t: 'Gasto', f: linkFoto }, { k: 'proveedor', t: 'Proveedor' }, { k: 'movil', t: 'Móvil' }, { t: 'Venció', f: function (r) { return fch(r.venc); } },
+      { t: 'Atraso', n: 1, f: function (r) { return '<span class="rojo">' + r.dias + ' d</span>'; } }, { t: 'Monto', n: 1, f: function (r) { return clp(r.total); } }], g.pendVencidos);
+    lista('gFoto', [{ k: 'id', t: 'Gasto' }, { t: 'Fecha', f: function (r) { return fch(r.fecha); } }, { k: 'movil', t: 'Móvil' }, { k: 'proveedor', t: 'Proveedor' },
+      { k: 'tipo_doc', t: 'Doc.' }, { t: 'Monto', n: 1, f: function (r) { return clp(r.total); } }], g.sinFoto);
+    lista('gFirma', [{ t: 'N° OT', f: linkPdf }, { k: 'movil', t: 'Móvil' }, { t: 'Fecha', f: function (r) { return fch(r.fecha); } }, { k: 'conductor', t: 'Conductor' }], g.sinFirma);
+  }
+
+  // ───────── Detalle (modal) ─────────
+  function modal(t, html) { $('#mTit').textContent = t; $('#mBody').innerHTML = html; $('#modal').classList.add('ver'); }
+  $('#mX').onclick = function () { $('#modal').classList.remove('ver'); };
+  $('#modal').onclick = function (e) { if (e.target.id === 'modal') $('#modal').classList.remove('ver'); };
+  function tablaOT(l) {
+    return '<h3 style="font-family:\'Barlow Condensed\',sans-serif;font-size:20px;margin:6px 0">OT y minutas (' + l.length + ')</h3><div class="tw"><table><thead><tr><th>N° OT</th><th>Fecha</th><th>Móvil</th><th>Conductor</th><th>Tipo</th><th>Categoría</th><th>Estado</th><th class="n">Total</th></tr></thead><tbody>' +
+      (l.length ? l.map(function (r) { return '<tr><td>' + linkPdf(r) + (r.tipo === 'Minuta' ? ' <span class="tag">minuta</span>' : '') + '</td><td>' + fch(r.fecha) + '</td><td>' + esc(r.movil) + '</td><td>' + esc(r.conductor) + '</td><td>' + esc(r.tipo_mant) + '</td><td>' + esc(r.categoria) + '</td><td>' + esc(r.estado) + '</td><td class="n">' + clp(r.total) + '</td></tr>'; }).join('')
+        : '<tr><td colspan="8" class="vacio">Sin OT</td></tr>') + '</tbody></table></div>';
+  }
+  function tablaGastos(l) {
+    return '<h3 style="font-family:\'Barlow Condensed\',sans-serif;font-size:20px;margin:16px 0 6px">Gastos directos (' + l.length + ')</h3><div class="tw"><table><thead><tr><th>Gasto</th><th>Fecha</th><th>Móvil</th><th>Categoría</th><th>Proveedor</th><th>Responsable</th><th>Estado</th><th class="n">Monto</th></tr></thead><tbody>' +
+      (l.length ? l.map(function (r) { return '<tr><td>' + linkFoto(r) + '</td><td>' + fch(r.fecha) + '</td><td>' + esc(r.movil) + '</td><td>' + esc(r.categoria) + '</td><td>' + esc(r.proveedor) + '</td><td>' + esc(r.solicitado) + '</td><td>' + esc(r.estado) + '</td><td class="n">' + clp(r.total) + '</td></tr>'; }).join('')
+        : '<tr><td colspan="8" class="vacio">Sin gastos directos</td></tr>') + '</tbody></table></div><p class="muted small">Los enlaces abren el PDF de la OT o la foto del respaldo.</p>';
+  }
+  function detalleMovil(r) {
+    var ots = D.detalle.ot.filter(function (o) { return r.general ? false : o.movil === r.movil; });
+    var gs = D.detalle.gastos.filter(function (g) { return r.general ? g.movil === 'GENERAL' : g.movil === r.movil; });
+    modal(r.general ? r.movil : 'Móvil ' + r.movil + (r.patente ? ' · ' + r.patente : ''),
+      '<div class="kpis" style="margin-bottom:12px">' + kpi('Total', clp(r.total), '', true) + kpi('Costo OT', clp(r.costoOT), r.nOT + ' OT') + kpi('Gastos directos', clp(r.directos), r.nDirectos + ' gastos') +
+      (r.costoKm ? kpi('Costo por km', clp(r.costoKm), miles(r.km) + ' km en el período') : '') + '</div>' + tablaOT(ots) + tablaGastos(gs));
+  }
+  function detalleConductor(r) {
+    var directo = r.conductor === 'Gasto directo (sin conductor)';
+    var ots = directo ? [] : D.detalle.ot.filter(function (o) { return o.conductor === r.conductor; });
+    modal(r.conductor, '<div class="kpis" style="margin-bottom:12px">' + kpi('Total', clp(r.total), '', true) + kpi('Móviles', String(r.moviles.length), esc(r.moviles.join(', '))) + '</div>' +
+      (directo ? tablaGastos(D.detalle.gastos) : tablaOT(ots)));
+  }
+
+  function pintar() { pintarKpis(); pintarGraficos(); pintarMoviles(); pintarConductores(); pintarResp(); pintarMatriz('mMovil', D.matrizMovil); pintarMatriz('mCond', D.matrizConductor); pintarGestion(); }
+
+  // ───────── Excel ─────────
+  function excel() {
+    if (!D) return;
+    var go = function () {
+      var wb = XLSX.utils.book_new(), m = D.meta;
+      var hoja = function (nombre, cab, filas) {
+        var ws = XLSX.utils.aoa_to_sheet([cab].concat(filas));
+        ws['!cols'] = cab.map(function (c, i) { return { wch: Math.min(40, Math.max(String(c).length + 2, filas.reduce(function (a, f) { return Math.max(a, String(f[i] == null ? '' : f[i]).length); }, 0) + 2)) }; });
+        XLSX.utils.book_append_sheet(wb, ws, nombre);
+      };
+      var k = D.kpi;
+      hoja('Resumen', ['Indicador', 'Valor'], [['Período', fch(m.filtros.desde) + ' al ' + fch(m.filtros.hasta)], ['Valores', m.filtros.valor === 'neto' ? 'Netos' : 'Brutos (con IVA)'],
+        ['Costo total', k.total], ['Costo vía OT', k.costoOT], ['Gastos directos', k.directos], ['N° OT y minutas', k.nOT], ['Cerradas', k.cerradas], ['Abiertas', k.abiertas],
+        ['Repuestos', k.repuestos], ['Servicios externos', k.externos], ['Pendiente de pago', k.pendiente.monto], ['Pendientes vencidos', k.pendiente.vencidos],
+        ['Costo promedio por OT', k.promedioOT], ['Generado', m.generado]]);
+      hoja('Por móvil', ['N° móvil', 'Patente', 'Tipo', 'Conductor asignado', 'Zonal', 'Sucursal', 'N° OT', 'Costo OT', 'N° gastos directos', 'Gastos directos', 'Total', '% del total', 'Km período', '$/km'],
+        D.porMovil.map(function (r) { return [r.movil, r.patente, r.tipo, r.conductor, r.zonal, r.sucursal, r.nOT, r.costoOT, r.nDirectos, r.directos, r.total, Math.round(r.pct * 1000) / 10, r.km || '', r.costoKm || '']; }));
+      hoja('Por conductor', ['Conductor', 'Móviles', 'N° OT', 'Total', '% del total'], D.porConductor.map(function (r) { return [r.conductor, r.moviles.join(', '), r.nOT, r.total, Math.round(r.pct * 1000) / 10]; }));
+      hoja('Por responsable', ['Nombre', 'Rol', 'N° registros', 'Total'], D.porResponsable.map(function (r) { return [r.nombre, r.rol, r.n, r.total]; }));
+      var mt = function (nombre, mm, col) { hoja(nombre, [col].concat(mm.periodos.map(per)).concat(['Total']), mm.filas.map(function (r) { return [r.fila].concat(r.vals).concat([r.total]); }).concat([['Total'].concat(mm.totales).concat([mm.total])])); };
+      mt('Móvil x período', D.matrizMovil, 'Móvil'); mt('Conductor x período', D.matrizConductor, 'Conductor');
+      hoja('OT', ['N° OT', 'Tipo', 'Fecha', 'Móvil', 'Patente', 'Conductor', 'Tipo mant.', 'Categoría', 'Estado', 'Km', 'Supervisor', 'Repuestos', 'Externos', 'Total', 'PDF'],
+        D.detalle.ot.map(function (r) { return [r.n, r.tipo, fch(r.fecha), r.movil, r.patente, r.conductor, r.tipo_mant, r.categoria, r.estado, r.km || '', r.supervisor, r.repuestos, r.externos, r.total, r.pdf]; }));
+      hoja('Gastos directos', ['ID', 'Fecha', 'Móvil', 'Categoría', 'Proveedor', 'Tipo doc', 'Monto', 'Estado', 'Forma pago', 'Responsable de compra', 'N° OT', 'Foto'],
+        D.detalle.gastos.map(function (r) { return [r.id, fch(r.fecha), r.movil, r.categoria, r.proveedor, r.tipo_doc, r.total, r.estado, r.forma_pago, r.solicitado, r.n_ot, r.foto]; }));
+      hoja('Vencimientos', ['Móvil', 'Patente', 'Documento', 'Vence', 'Estado'], D.gestion.vencimientos.map(function (r) { return [r.movil, r.patente, r.tipo, r.fecha ? fch(r.fecha) : r.proxKm + ' km', r.vencido ? 'Vencido' : 'Por vencer']; }));
+      XLSX.writeFile(wb, 'Dashboard_Flota_' + m.filtros.desde + '_' + m.filtros.hasta + '.xlsx');
+    };
+    if (window.XLSX) return go();
+    var s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'; s.onload = go;
+    s.onerror = function () { alert('No se pudo cargar el generador de Excel'); }; document.head.appendChild(s);
+  }
+
+  // ───────── Eventos ─────────
+  $$('[data-at]').forEach(function (b) { b.onclick = function () { F.atajo = b.dataset.at; if (F.atajo !== 'pers') { var r = atajo(F.atajo); F.desde = r[0]; F.hasta = r[1]; } pintarFiltros(); if (F.atajo !== 'pers') cargar(); else $('#fDesde').focus(); }; });
+  $$('[data-ag]').forEach(function (b) { b.onclick = function () { F.agrupar = b.dataset.ag; pintarFiltros(); cargar(); }; });
+  $$('[data-va]').forEach(function (b) { b.onclick = function () { F.valor = b.dataset.va; pintarFiltros(); cargar(); }; });
+  ['#fDesde', '#fHasta'].forEach(function (id) { $(id).onchange = function () { F.desde = $('#fDesde').value; F.hasta = $('#fHasta').value; F.atajo = 'pers'; if (F.desde && F.hasta) { if (F.desde > F.hasta) { var t = F.desde; F.desde = F.hasta; F.hasta = t; } pintarFiltros(); cargar(); } }; });
+  Object.keys(SELS).forEach(function (id) { $('#' + id).onchange = function (e) { F[SELS[id]] = e.target.value; cargar(); }; });
+  $('#fBorr').onchange = function (e) { F.incluirBorradores = e.target.checked; cargar(); };
+  $('#fAnul').onchange = function (e) { F.incluirAnulados = e.target.checked; cargar(); };
+  $('#btnMas').onclick = function () { $('#mas').classList.toggle('ver'); };
+  $('#btnLimpiar').onclick = function () { Object.keys(SELS).forEach(function (id) { F[SELS[id]] = ''; }); F.incluirBorradores = false; F.incluirAnulados = false; pintarFiltros(); cargar(); };
+  $('#btnRec').onclick = function () { cargar(true); };
+  $('#btnXls').onclick = excel;
+  $('#btnZS').onclick = function () { verSucursal = !verSucursal; $('#btnZS').textContent = verSucursal ? 'Ver zonal' : 'Ver sucursal'; if (D) barH('cZon', verSucursal ? D.graficos.sucursales : D.graficos.zonales); };
+  $('#bMovil').oninput = function () { if (D) pintarMoviles(); };
+  $('#bCond').oninput = function () { if (D) pintarConductores(); };
+  if (window.Chart) { Chart.defaults.font.family = 'Inter, system-ui, sans-serif'; Chart.defaults.color = '#4A4F55'; }
+
+  pintarFiltros();
+  cargar();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,545 @@
+/**
+ * Dashboard · Flota Yuval — v1.0.0
+ * Proyecto Apps Script independiente. SOLO LEE la planilla BD_MANTENIMIENTO_FLOTA_YUVAL
+ * (no modifica la app ni escribe en la planilla).
+ *
+ * Configuración: completar SHEET_ID (lo que va entre /d/ y /edit en la URL de la planilla)
+ * y, si se quiere restringir más, la lista AUTORIZADOS.
+ */
+const CONFIG = {
+  VERSION: '1.0.0',
+  SHEET_ID: '__SHEET_ID__',
+  // Correos con acceso. Vacío = cualquier usuario que la implementación deje entrar.
+  AUTORIZADOS: [],
+  CACHE_SEG: 300,      // 5 minutos
+  DIAS_VENC: 30,       // ventana de vencimientos
+  KM_AVISO: 1000,      // aviso de mantención por km
+  TZ: 'America/Santiago'
+};
+
+// ───────────────────────────── Web app ─────────────────────────────
+function doGet() {
+  const correo = usuario_();
+  if (!autorizado_(correo)) {
+    return HtmlService.createHtmlOutput('<div style="font-family:sans-serif;padding:40px;text-align:center"><h2>Sin acceso</h2><p>La cuenta ' +
+      (correo || '(sin identificar)') + ' no está autorizada para ver el dashboard de la flota.</p></div>').setTitle('Dashboard · Flota Yuval');
+  }
+  return HtmlService.createTemplateFromFile('Index').evaluate()
+    .setTitle('Dashboard · Flota Yuval')
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1, viewport-fit=cover')
+    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.DEFAULT);
+}
+
+function usuario_() { try { return String(Session.getActiveUser().getEmail() || '').toLowerCase(); } catch (e) { return ''; } }
+function autorizado_(correo) {
+  const lista = CONFIG.AUTORIZADOS.map(function (x) { return String(x).toLowerCase().trim(); }).filter(String);
+  return !lista.length || lista.indexOf(correo) >= 0;
+}
+
+// ───────────────────────────── API ─────────────────────────────
+/**
+ * Devuelve el JSON agregado del dashboard.
+ * filtros: { desde:'yyyy-mm-dd', hasta:'yyyy-mm-dd', agrupar:'dia'|'mes'|'anio', valor:'bruto'|'neto',
+ *            incluirAnulados, incluirBorradores, zonal, sucursal, tipo, movil, conductor, responsable,
+ *            categoria, tipoMant, proveedor, estadoPago, recargar }
+ */
+function getDashboard(filtros) {
+  if (!autorizado_(usuario_())) throw new Error('Sin acceso');
+  const t0 = Date.now();
+  const f = normFiltros_(filtros || {});
+  const base = datos_(!!f.recargar);
+  const r = calcular_(base, f);
+  r.meta = { version: CONFIG.VERSION, generado: fmt_(new Date(), 'dd-MM-yyyy HH:mm'), datosDe: base.leido, ms: Date.now() - t0,
+    filtros: f, registros: { ot: base.ot.length, gastos: base.gastos.length, moviles: base.moviles.length } };
+  return r;
+}
+
+// ───────────────────────────── Lectura + caché ─────────────────────────────
+/** Datos normalizados de la planilla, cacheados 5 min (en trozos, por el límite de 100 KB por clave). */
+function datos_(forzar) {
+  const cache = CacheService.getScriptCache();
+  if (!forzar) {
+    const meta = cache.get('dash_n');
+    if (meta) {
+      const n = Number(meta), keys = [];
+      for (let i = 0; i < n; i++) keys.push('dash_' + i);
+      const partes = cache.getAll(keys);
+      if (keys.every(function (k) { return partes[k] != null; })) {
+        try { return JSON.parse(keys.map(function (k) { return partes[k]; }).join('')); } catch (e) { }
+      }
+    }
+  }
+  const base = leerPlanilla_();
+  try {
+    const txt = JSON.stringify(base), TAM = 90000, obj = {};
+    let n = 0;
+    for (let i = 0; i < txt.length; i += TAM) obj['dash_' + (n++)] = txt.slice(i, i + TAM);
+    obj.dash_n = String(n);
+    cache.putAll(obj, CONFIG.CACHE_SEG);
+  } catch (e) { /* si no cabe en caché, se lee cada vez */ }
+  return base;
+}
+
+function leerPlanilla_() {
+  const ss = SpreadsheetApp.openById(CONFIG.SHEET_ID);
+  const leer = function (hoja, campos) {
+    const sh = ss.getSheetByName(hoja);
+    if (!sh || sh.getLastRow() < 2) return [];
+    const v = sh.getDataRange().getValues();
+    const head = v[0].map(function (h) { return String(h).trim().toUpperCase(); });
+    const idx = {};
+    Object.keys(campos).forEach(function (k) {
+      const nombres = [].concat(campos[k]);
+      for (let i = 0; i < nombres.length; i++) { const j = head.indexOf(nombres[i]); if (j >= 0) { idx[k] = j; break; } }
+    });
+    const out = [];
+    for (let r = 1; r < v.length; r++) {
+      const fila = v[r];
+      if (fila.every(function (c) { return c === '' || c == null; })) continue;
+      const o = {};
+      Object.keys(idx).forEach(function (k) { o[k] = fila[idx[k]]; });
+      out.push(o);
+    }
+    return out;
+  };
+
+  const moviles = leer('MOVILES', { movil: 'N° MÓVIL', patente: 'PATENTE', tipo: 'TIPO EQUIPO', marca: 'MARCA', modelo: 'MODELO',
+    conductor: 'CONDUCTOR ASIGNADO', sucursal: 'SUCURSAL', zonal: 'ZONAL', estado: 'ESTADO', km: 'KM ACTUAL',
+    venc_rt: 'VENC. REV. TÉCNICA', venc_permiso: 'VENC. PERMISO CIRC.', venc_soap: 'VENC. SOAP', prox_km: 'PRÓX. MANT. KM',
+    prox_fecha: 'PRÓX. MANT. FECHA', activo: 'ACTIVO' }).map(function (m) {
+    return { movil: txt_(m.movil), patente: txt_(m.patente), tipo: txt_(m.tipo), marca: txt_(m.marca), modelo: txt_(m.modelo),
+      conductor: txt_(m.conductor), sucursal: txt_(m.sucursal), zonal: txt_(m.zonal), estado: txt_(m.estado), km: num_(m.km),
+      venc_rt: iso_(m.venc_rt), venc_permiso: iso_(m.venc_permiso), venc_soap: iso_(m.venc_soap), prox_km: num_(m.prox_km),
+      prox_fecha: iso_(m.prox_fecha), activo: txt_(m.activo).toUpperCase() !== 'NO' };
+  }).filter(function (m) { return m.movil; });
+
+  const ot = leer('OT', { n: 'N° OT', tipo_reg: 'TIPO REGISTRO', fecha: 'FECHA EMISIÓN', inicio: 'INICIO', termino: 'TÉRMINO',
+    zonal: ['BASE / ZONAL', 'BASE/ZONAL'], movil: 'N° MÓVIL', patente: 'PATENTE', tipo: 'TIPO EQUIPO', km: 'KM', conductor: 'CONDUCTOR',
+    tipo_mant: 'TIPO MANTENIMIENTO', categoria: 'CATEGORÍA', sub_rep: 'SUBTOTAL REPUESTOS', sub_mo: 'SUBTOTAL MANO OBRA',
+    sub_ext: 'SUBTOTAL SERV. EXTERNOS', total: 'TOTAL OT', estado: 'ESTADO OT', estado_equipo: 'ESTADO FINAL EQUIPO',
+    supervisor: 'SUPERVISOR', firma_cond: 'FIRMA CONDUCTOR', pdf: 'LINK PDF' }).map(function (o) {
+    return { n: txt_(o.n), tipo_reg: txt_(o.tipo_reg) || 'OT', fecha: iso_(o.fecha), inicio: isoHora_(o.inicio), termino: isoHora_(o.termino),
+      zonal: txt_(o.zonal), movil: txt_(o.movil), patente: txt_(o.patente), tipo: txt_(o.tipo), km: num_(o.km), conductor: txt_(o.conductor),
+      tipo_mant: txt_(o.tipo_mant), categoria: txt_(o.categoria), sub_rep: num_(o.sub_rep), sub_mo: num_(o.sub_mo), sub_ext: num_(o.sub_ext),
+      total: num_(o.total), estado: txt_(o.estado), estado_equipo: txt_(o.estado_equipo), supervisor: txt_(o.supervisor),
+      firma_cond: !!txt_(o.firma_cond), pdf: txt_(o.pdf) };
+  }).filter(function (o) { return o.n; });
+
+  const items = leer('OT_ITEMS', { n: 'N° OT', tipo: 'TIPO ÍTEM', total: 'TOTAL', proveedor: 'PROVEEDOR', id_gasto: 'ID GASTO',
+    categoria: 'CATEGORÍA', descripcion: 'DESCRIPCIÓN' }).map(function (i) {
+    return { n: txt_(i.n), tipo: txt_(i.tipo), total: num_(i.total), proveedor: txt_(i.proveedor), id_gasto: txt_(i.id_gasto),
+      categoria: txt_(i.categoria), descripcion: txt_(i.descripcion) };
+  }).filter(function (i) { return i.n; });
+
+  const gastos = leer('GASTOS', { id: 'ID GASTO', fecha: 'FECHA', categoria: 'CATEGORÍA', movil: 'N° MÓVIL', n_ot: 'N° OT',
+    proveedor: 'PROVEEDOR', tipo_doc: 'TIPO DOC', neto: 'NETO', iva: 'IVA', total: 'TOTAL', forma_pago: ['FORMA DE PAGO', 'FORMA PAGO'],
+    estado: 'ESTADO PAGO', venc: ['FECHA VENCIMIENTO', 'VENCIMIENTO'], solicitado: 'SOLICITADO POR', foto: ['FOTO RESPALDO', 'FOTO'],
+    obs: 'OBSERVACIÓN' }).map(function (g) {
+    return { id: txt_(g.id), fecha: iso_(g.fecha), categoria: txt_(g.categoria), movil: txt_(g.movil) || 'GENERAL', n_ot: txt_(g.n_ot),
+      proveedor: txt_(g.proveedor), tipo_doc: txt_(g.tipo_doc), neto: num_(g.neto), total: num_(g.total), forma_pago: txt_(g.forma_pago),
+      estado: txt_(g.estado), venc: iso_(g.venc), solicitado: txt_(g.solicitado), foto: txt_(g.foto), obs: txt_(g.obs) };
+  }).filter(function (g) { return g.id; });
+
+  return { leido: fmt_(new Date(), 'dd-MM-yyyy HH:mm'), moviles: moviles, ot: ot, items: items, gastos: gastos };
+}
+
+// ───────────────────────────── Cálculo ─────────────────────────────
+function normFiltros_(f) {
+  const hoy = new Date();
+  const ini = new Date(hoy.getFullYear(), hoy.getMonth(), 1);
+  return {
+    desde: /^\d{4}-\d{2}-\d{2}$/.test(f.desde || '') ? f.desde : fmt_(ini, 'yyyy-MM-dd'),
+    hasta: /^\d{4}-\d{2}-\d{2}$/.test(f.hasta || '') ? f.hasta : fmt_(hoy, 'yyyy-MM-dd'),
+    agrupar: ['dia', 'mes', 'anio'].indexOf(f.agrupar) >= 0 ? f.agrupar : 'mes',
+    valor: f.valor === 'neto' ? 'neto' : 'bruto',
+    incluirAnulados: !!f.incluirAnulados, incluirBorradores: !!f.incluirBorradores,
+    zonal: txt_(f.zonal), sucursal: txt_(f.sucursal), tipo: txt_(f.tipo), movil: txt_(f.movil), conductor: txt_(f.conductor),
+    responsable: txt_(f.responsable), categoria: txt_(f.categoria), tipoMant: txt_(f.tipoMant), proveedor: txt_(f.proveedor),
+    estadoPago: txt_(f.estadoPago), recargar: !!f.recargar
+  };
+}
+
+const SIN_COND = 'Sin conductor registrado';
+const DIRECTO = 'Gasto directo (sin conductor)';
+const GENERAL = 'Gastos generales (sin móvil)';
+
+function calcular_(b, f) {
+  const hoyIso = fmt_(new Date(), 'yyyy-MM-dd');
+  const mvMap = {};
+  b.moviles.forEach(function (m) { mvMap[m.movil] = m; });
+  const gMap = {};
+  b.gastos.forEach(function (g) { gMap[g.id] = g; });
+  const itemsPorOT = {}, vinculados = {};
+  b.items.forEach(function (i) {
+    (itemsPorOT[i.n] = itemsPorOT[i.n] || []).push(i);
+    if (i.id_gasto) vinculados[i.id_gasto] = true;
+  });
+  const eq = function (a, bb) { return String(a || '').toLowerCase() === String(bb || '').toLowerCase(); };
+  const en = function (fecha) { return fecha && fecha >= f.desde && fecha <= f.hasta; };
+  const anulado = function (g) { return eq(g.estado, 'Anulado'); };
+  const infoMovil = function (mv, fallback) {
+    const m = mvMap[mv] || {};
+    return { zonal: m.zonal || (fallback && fallback.zonal) || '', sucursal: m.sucursal || '', tipo: m.tipo || (fallback && fallback.tipo) || '',
+      patente: m.patente || (fallback && fallback.patente) || '' };
+  };
+  const pasaMovil = function (mv, info) {
+    if (f.movil && mv !== f.movil) return false;
+    if (f.zonal && !eq(info.zonal, f.zonal)) return false;
+    if (f.sucursal && !eq(info.sucursal, f.sucursal)) return false;
+    if (f.tipo && !eq(info.tipo, f.tipo)) return false;
+    return true;
+  };
+  const cats = function (s) { return String(s || '').split(/\s*,\s*/).filter(String); };
+
+  // ── OT del período, con su valor (bruto o neto) calculado desde sus ítems ──
+  const ots = [];
+  b.ot.forEach(function (o) {
+    if (!en(o.fecha)) return;
+    if (!f.incluirBorradores && eq(o.estado, 'Borrador')) return;
+    const info = infoMovil(o.movil, o);
+    if (!pasaMovil(o.movil, info)) return;
+    const cond = o.conductor || SIN_COND;
+    if (f.conductor && f.conductor !== cond) return;
+    if (f.responsable) return;            // "Responsable de compra" es un dato de gastos directos
+    if (f.tipoMant && !eq(o.tipo_mant, f.tipoMant)) return;
+    const its = itemsPorOT[o.n] || [];
+    let v = { total: 0, rep: 0, mo: 0, ext: 0 }, usados = 0;
+    const porCat = {}, porProv = {};
+    its.forEach(function (i) {
+      if (f.proveedor && !eq(i.proveedor, f.proveedor)) return;
+      const g = i.id_gasto ? gMap[i.id_gasto] : null;
+      if (g && anulado(g) && !f.incluirAnulados) return;
+      if (f.estadoPago && !(g && eq(g.estado, f.estadoPago))) return;
+      const cat = i.categoria || cats(o.categoria)[0] || 'Sin categoría';
+      if (f.categoria && !eq(cat, f.categoria)) return;
+      let val = i.total;
+      if (f.valor === 'neto' && g) val = g.neto || g.total;
+      usados++;
+      v.total += val;
+      if (i.tipo === 'Repuesto') v.rep += val; else if (i.tipo === 'Mano de obra') v.mo += val; else v.ext += val;
+      porCat[cat] = (porCat[cat] || 0) + val;
+      const prov = i.proveedor || (i.tipo === 'Repuesto' ? 'Inventario / sin proveedor' : 'Sin proveedor');
+      porProv[prov] = (porProv[prov] || 0) + val;
+    });
+    if (!its.length) {                        // OT sin ítems: se usa su TOTAL OT
+      if (f.proveedor || f.estadoPago) return;
+      const cat = cats(o.categoria)[0] || 'Sin categoría';
+      if (f.categoria && !cats(o.categoria).some(function (c) { return eq(c, f.categoria); })) return;
+      v = { total: o.total, rep: o.sub_rep, mo: o.sub_mo, ext: o.sub_ext };
+      if (o.total) porCat[cat] = o.total;
+    } else if (!usados && (f.proveedor || f.estadoPago || f.categoria)) return;
+    ots.push({ o: o, info: info, cond: cond, v: v, porCat: porCat, porProv: porProv });
+  });
+
+  // ── Gastos directos (no referenciados en OT_ITEMS) del período ──
+  const directos = [];
+  b.gastos.forEach(function (g) {
+    if (vinculados[g.id]) return;
+    if (!en(g.fecha)) return;
+    if (anulado(g) && !f.incluirAnulados) return;
+    const general = !g.movil || g.movil.toUpperCase() === 'GENERAL';
+    const info = general ? { zonal: '', sucursal: '', tipo: '', patente: '' } : infoMovil(g.movil);
+    if (general && (f.movil || f.zonal || f.sucursal || f.tipo)) return;
+    if (!general && !pasaMovil(g.movil, info)) return;
+    if (f.conductor && f.conductor !== DIRECTO) return;
+    if (f.tipoMant) return;               // el tipo de mantenimiento es de las OT
+    if (f.responsable && !eq(g.solicitado, f.responsable)) return;
+    if (f.categoria && !eq(g.categoria, f.categoria)) return;
+    if (f.proveedor && !eq(g.proveedor, f.proveedor)) return;
+    if (f.estadoPago && !eq(g.estado, f.estadoPago)) return;
+    const val = f.valor === 'neto' ? (g.neto || g.total) : g.total;
+    directos.push({ g: g, info: info, general: general, val: val });
+  });
+
+  // ── Agregados ──
+  const totOT = sum_(ots, function (x) { return x.v.total; });
+  const totDir = sum_(directos, function (x) { return x.val; });
+  const total = totOT + totDir;
+  const cerradas = ots.filter(function (x) { return eq(x.o.estado, 'Cerrada'); }).length;
+  const soloOT = ots.filter(function (x) { return x.o.tipo_reg !== 'Minuta'; }).length;
+
+  // Pendiente de pago: todos los gastos del período (también los de OT) en estado Pendiente, con los mismos filtros de móvil
+  const pend = { monto: 0, n: 0, vencidos: 0, montoVencido: 0 };
+  b.gastos.forEach(function (g) {
+    if (!eq(g.estado, 'Pendiente') || !en(g.fecha)) return;
+    const general = !g.movil || g.movil.toUpperCase() === 'GENERAL';
+    if (general ? (f.movil || f.zonal || f.sucursal || f.tipo) : !pasaMovil(g.movil, infoMovil(g.movil))) return;
+    const val = f.valor === 'neto' ? (g.neto || g.total) : g.total;
+    pend.monto += val; pend.n++;
+    if (g.venc && g.venc < hoyIso) { pend.vencidos++; pend.montoVencido += val; }
+  });
+
+  const flota = b.moviles.filter(function (m) { return m.activo && pasaMovil(m.movil, infoMovil(m.movil)); });
+  const kpi = {
+    total: total, costoOT: totOT, nOT: ots.length, nSoloOT: soloOT, nMinutas: ots.length - soloOT, cerradas: cerradas, abiertas: ots.length - cerradas,
+    directos: totDir, nDirectos: directos.length,
+    repuestos: sum_(ots, function (x) { return x.v.rep; }), manoObra: sum_(ots, function (x) { return x.v.mo; }),
+    externos: sum_(ots, function (x) { return x.v.ext; }),
+    pendiente: pend,
+    fueraServicio: flota.filter(function (m) { return /fuera/i.test(m.estado); }).length,
+    conRestriccion: flota.filter(function (m) { return /restric/i.test(m.estado); }).length,
+    enTaller: flota.filter(function (m) { return /taller/i.test(m.estado); }).length,
+    flota: flota.length,
+    promedioOT: ots.length ? Math.round(totOT / ots.length) : 0
+  };
+
+  // Costo por móvil
+  const pm = {};
+  const filaMovil = function (mv, info, general) {
+    const k = general ? 'GENERAL' : mv;
+    if (!pm[k]) {
+      const m = mvMap[mv] || {};
+      pm[k] = { movil: general ? GENERAL : mv, patente: general ? '' : info.patente, tipo: general ? '' : info.tipo,
+        conductor: general ? '' : (m.conductor || ''), zonal: general ? '' : info.zonal, sucursal: general ? '' : info.sucursal,
+        nOT: 0, costoOT: 0, nDirectos: 0, directos: 0, total: 0, kmMin: 0, kmMax: 0, general: !!general };
+    }
+    return pm[k];
+  };
+  ots.forEach(function (x) {
+    const r = filaMovil(x.o.movil, x.info, false);
+    r.nOT++; r.costoOT += x.v.total; r.total += x.v.total;
+    if (x.o.km > 0) { r.kmMin = r.kmMin ? Math.min(r.kmMin, x.o.km) : x.o.km; r.kmMax = Math.max(r.kmMax, x.o.km); }
+  });
+  directos.forEach(function (x) { const r = filaMovil(x.g.movil, x.info, x.general); r.nDirectos++; r.directos += x.val; r.total += x.val; });
+  const porMovil = Object.keys(pm).map(function (k) {
+    const r = pm[k];
+    r.pct = total ? r.total / total : 0;
+    r.km = r.kmMax > r.kmMin ? r.kmMax - r.kmMin : 0;
+    r.costoKm = r.km ? Math.round(r.total / r.km) : null;
+    delete r.kmMin; delete r.kmMax;
+    return r;
+  }).sort(function (a, c) { return c.total - a.total; });
+
+  // Costo por conductor
+  const pc = {};
+  ots.forEach(function (x) {
+    const r = pc[x.cond] = pc[x.cond] || { conductor: x.cond, moviles: {}, nOT: 0, total: 0 };
+    r.moviles[x.o.movil] = 1; r.nOT++; r.total += x.v.total;
+  });
+  if (directos.length) {
+    const r = pc[DIRECTO] = { conductor: DIRECTO, moviles: {}, nOT: 0, total: 0, nDirectos: directos.length };
+    directos.forEach(function (x) { if (!x.general) r.moviles[x.g.movil] = 1; r.total += x.val; });
+  }
+  const porConductor = Object.keys(pc).map(function (k) {
+    const r = pc[k];
+    r.moviles = Object.keys(r.moviles).sort(cmpMovil_);
+    r.pct = total ? r.total / total : 0;
+    return r;
+  }).sort(function (a, c) { return c.total - a.total; });
+
+  // Costo por responsable: responsable de compra (gastos directos) y supervisor (OT)
+  const pr = {};
+  directos.forEach(function (x) {
+    const k = 'C|' + (x.g.solicitado || 'Sin indicar');
+    const r = pr[k] = pr[k] || { nombre: x.g.solicitado || 'Sin indicar', rol: 'Responsable de compra', n: 0, total: 0 };
+    r.n++; r.total += x.val;
+  });
+  ots.forEach(function (x) {
+    const k = 'S|' + (x.o.supervisor || 'Sin firma de supervisor');
+    const r = pr[k] = pr[k] || { nombre: x.o.supervisor || 'Sin firma de supervisor', rol: 'Supervisor (OT)', n: 0, total: 0 };
+    r.n++; r.total += x.v.total;
+  });
+  const porResponsable = Object.keys(pr).map(function (k) { return pr[k]; }).sort(function (a, c) { return c.total - a.total; });
+
+  // Serie temporal y matrices
+  const clave = function (iso) { return f.agrupar === 'anio' ? iso.slice(0, 4) : f.agrupar === 'dia' ? iso : iso.slice(0, 7); };
+  const periodos = periodos_(f.desde, f.hasta, f.agrupar);
+  const serie = {};
+  periodos.forEach(function (p) { serie[p] = { periodo: p, ot: 0, directos: 0, nOT: 0 }; });
+  ots.forEach(function (x) { const s = serie[clave(x.o.fecha)]; if (s) { s.ot += x.v.total; s.nOT++; } });
+  directos.forEach(function (x) { const s = serie[clave(x.g.fecha)]; if (s) s.directos += x.val; });
+
+  const matriz = function (filas) {
+    const m = {};
+    filas.forEach(function (e) {
+      const r = m[e.k] = m[e.k] || { fila: e.k, vals: {}, total: 0 };
+      r.vals[e.p] = (r.vals[e.p] || 0) + e.v; r.total += e.v;
+    });
+    const rows = Object.keys(m).map(function (k) {
+      const r = m[k];
+      return { fila: r.fila, vals: periodos.map(function (p) { return r.vals[p] || 0; }), total: r.total };
+    }).sort(function (a, c) { return c.total - a.total; });
+    const tot = periodos.map(function (p, i) { return sum_(rows, function (r) { return r.vals[i]; }); });
+    return { periodos: periodos, filas: rows, totales: tot, total: sum_(tot, function (x) { return x; }) };
+  };
+  const eMov = [], eCond = [];
+  ots.forEach(function (x) {
+    eMov.push({ k: x.o.movil, p: clave(x.o.fecha), v: x.v.total });
+    eCond.push({ k: x.cond, p: clave(x.o.fecha), v: x.v.total });
+  });
+  directos.forEach(function (x) {
+    eMov.push({ k: x.general ? GENERAL : x.g.movil, p: clave(x.g.fecha), v: x.val });
+    eCond.push({ k: DIRECTO, p: clave(x.g.fecha), v: x.val });
+  });
+
+  // Gráficos
+  const acum = function (obj, k, v) { if (v) obj[k] = (obj[k] || 0) + v; };
+  const gCat = {}, gTipo = {}, gZon = {}, gSuc = {}, gProv = {};
+  ots.forEach(function (x) {
+    Object.keys(x.porCat).forEach(function (c) { acum(gCat, c, x.porCat[c]); });
+    acum(gTipo, x.o.tipo_reg === 'Minuta' ? 'Minuta' : (x.o.tipo_mant || 'Sin tipo'), x.v.total);
+    acum(gZon, x.info.zonal || 'Sin zonal', x.v.total);
+    acum(gSuc, x.info.sucursal || 'Sin sucursal', x.v.total);
+    Object.keys(x.porProv).forEach(function (p) { acum(gProv, p, x.porProv[p]); });
+  });
+  directos.forEach(function (x) {
+    acum(gCat, x.g.categoria || 'Sin categoría', x.val);
+    acum(gTipo, 'Gasto directo', x.val);
+    acum(gZon, x.general ? 'General' : (x.info.zonal || 'Sin zonal'), x.val);
+    acum(gSuc, x.general ? 'General' : (x.info.sucursal || 'Sin sucursal'), x.val);
+    acum(gProv, x.g.proveedor || 'Sin proveedor', x.val);
+  });
+  const lista = function (o, top) {
+    const l = Object.keys(o).map(function (k) { return { k: k, v: o[k] }; }).sort(function (a, c) { return c.v - a.v; });
+    return top ? l.slice(0, top) : l;
+  };
+
+  // ── Indicadores de gestión ──
+  const limite = fmt_(new Date(Date.now() + CONFIG.DIAS_VENC * 864e5), 'yyyy-MM-dd');
+  const venc = [];
+  flota.forEach(function (m) {
+    [['venc_rt', 'Revisión técnica'], ['venc_permiso', 'Permiso de circulación'], ['venc_soap', 'SOAP'], ['prox_fecha', 'Próxima mantención (fecha)']]
+      .forEach(function (c) {
+        const d = m[c[0]];
+        if (d && d <= limite) venc.push({ movil: m.movil, patente: m.patente, tipo: c[1], fecha: d, dias: dias_(hoyIso, d), vencido: d < hoyIso });
+      });
+    if (m.prox_km && m.km && m.km >= m.prox_km - CONFIG.KM_AVISO) {
+      venc.push({ movil: m.movil, patente: m.patente, tipo: 'Próxima mantención (km)', km: m.km, proxKm: m.prox_km,
+        faltan: m.prox_km - m.km, vencido: m.km >= m.prox_km });
+    }
+  });
+  venc.sort(function (a, c) { return (c.vencido - a.vencido) || ((a.dias != null ? a.dias : a.faltan / 100) - (c.dias != null ? c.dias : c.faltan / 100)); });
+
+  const horas = [];
+  ots.forEach(function (x) {
+    const a = parseFechaHora_(x.o.inicio), z = parseFechaHora_(x.o.termino);
+    if (a && z && z > a) horas.push((z - a) / 36e5);
+  });
+  const hace7 = fmt_(new Date(Date.now() - 7 * 864e5), 'yyyy-MM-dd');
+  const abiertas7 = b.ot.filter(function (o) {
+    return !eq(o.estado, 'Cerrada') && !eq(o.estado, 'Borrador') && o.fecha && o.fecha < hace7 && pasaMovil(o.movil, infoMovil(o.movil, o));
+  }).map(function (o) { return { n: o.n, movil: o.movil, fecha: o.fecha, dias: dias_(o.fecha, hoyIso), estado: o.estado, categoria: o.categoria, pdf: o.pdf }; })
+    .sort(function (a, c) { return c.dias - a.dias; });
+
+  const rein = {};
+  ots.forEach(function (x) {
+    if (!eq(x.o.tipo_mant, 'Correctivo')) return;
+    const r = rein[x.o.movil] = rein[x.o.movil] || { movil: x.o.movil, patente: x.info.patente, n: 0, total: 0, categorias: {} };
+    r.n++; r.total += x.v.total; cats(x.o.categoria).forEach(function (c) { r.categorias[c] = 1; });
+  });
+  const reincidencia = Object.keys(rein).map(function (k) { const r = rein[k]; r.categorias = Object.keys(r.categorias).join(', '); return r; })
+    .filter(function (r) { return r.n >= 2; }).sort(function (a, c) { return c.n - a.n || c.total - a.total; });
+
+  const sinFoto = [];
+  b.gastos.forEach(function (g) {
+    if (g.foto || !en(g.fecha) || anulado(g)) return;
+    const general = !g.movil || g.movil.toUpperCase() === 'GENERAL';
+    if (general ? (f.movil || f.zonal || f.sucursal || f.tipo) : !pasaMovil(g.movil, infoMovil(g.movil))) return;
+    sinFoto.push({ id: g.id, fecha: g.fecha, movil: general ? 'GENERAL' : g.movil, categoria: g.categoria, proveedor: g.proveedor,
+      total: g.total, n_ot: g.n_ot, tipo_doc: g.tipo_doc });
+  });
+  const sinFirma = ots.filter(function (x) { return eq(x.o.estado, 'Cerrada') && x.o.tipo_reg !== 'Minuta' && !x.o.firma_cond; })
+    .map(function (x) { return { n: x.o.n, movil: x.o.movil, fecha: x.o.fecha, conductor: x.o.conductor, pdf: x.o.pdf }; });
+  const pendVencidos = b.gastos.filter(function (g) { return eq(g.estado, 'Pendiente') && g.venc && g.venc < hoyIso; })
+    .map(function (g) { return { id: g.id, fecha: g.fecha, venc: g.venc, dias: dias_(g.venc, hoyIso), movil: g.movil, proveedor: g.proveedor,
+      total: g.total, n_ot: g.n_ot, foto: g.foto }; })
+    .sort(function (a, c) { return c.dias - a.dias; });
+
+  // Opciones de filtros (de toda la base, para que no desaparezcan al filtrar)
+  const uniq = function (arr) { return arr.filter(function (x, i, a) { return x && a.indexOf(x) === i; }).sort(function (a, c) { return String(a).localeCompare(String(c), 'es'); }); };
+  const opciones = {
+    zonales: uniq(b.moviles.map(function (m) { return m.zonal; }).concat(b.ot.map(function (o) { return o.zonal; }))),
+    sucursales: uniq(b.moviles.map(function (m) { return m.sucursal; })),
+    tipos: uniq(b.moviles.map(function (m) { return m.tipo; })),
+    moviles: b.moviles.map(function (m) { return { v: m.movil, t: m.movil + (m.patente ? ' · ' + m.patente : '') }; }).sort(function (a, c) { return cmpMovil_(a.v, c.v); }),
+    conductores: uniq(b.ot.map(function (o) { return o.conductor; })).concat([SIN_COND, DIRECTO]),
+    responsables: uniq(b.gastos.map(function (g) { return g.solicitado; })),
+    categorias: uniq(b.gastos.map(function (g) { return g.categoria; }).concat(b.items.map(function (i) { return i.categoria; }))
+      .concat([].concat.apply([], b.ot.map(function (o) { return cats(o.categoria); })))),
+    tiposMant: uniq(b.ot.map(function (o) { return o.tipo_mant; })),
+    proveedores: uniq(b.gastos.map(function (g) { return g.proveedor; }).concat(b.items.map(function (i) { return i.proveedor; }))),
+    estadosPago: uniq(b.gastos.map(function (g) { return g.estado; }))
+  };
+
+  // Detalle (para el clic en móvil / conductor y para el Excel)
+  const detalleOT = ots.map(function (x) {
+    return { n: x.o.n, tipo: x.o.tipo_reg, fecha: x.o.fecha, movil: x.o.movil, patente: x.info.patente, conductor: x.cond,
+      tipo_mant: x.o.tipo_mant, categoria: x.o.categoria, estado: x.o.estado, km: x.o.km, supervisor: x.o.supervisor,
+      repuestos: x.v.rep, externos: x.v.ext, total: x.v.total, pdf: x.o.pdf };
+  }).sort(function (a, c) { return a.fecha < c.fecha ? 1 : -1; });
+  const detalleGastos = directos.map(function (x) {
+    return { id: x.g.id, fecha: x.g.fecha, movil: x.general ? 'GENERAL' : x.g.movil, categoria: x.g.categoria, proveedor: x.g.proveedor,
+      tipo_doc: x.g.tipo_doc, total: x.val, estado: x.g.estado, forma_pago: x.g.forma_pago, solicitado: x.g.solicitado, n_ot: x.g.n_ot, foto: x.g.foto };
+  }).sort(function (a, c) { return a.fecha < c.fecha ? 1 : -1; });
+
+  return {
+    kpi: kpi,
+    porMovil: porMovil, porConductor: porConductor, porResponsable: porResponsable,
+    serie: periodos.map(function (p) { return serie[p]; }),
+    matrizMovil: matriz(eMov), matrizConductor: matriz(eCond),
+    graficos: { topMoviles: porMovil.filter(function (r) { return !r.general; }).slice(0, 10).map(function (r) { return { k: r.movil + (r.patente ? ' · ' + r.patente : ''), v: r.total }; }),
+      categorias: lista(gCat), tiposMant: lista(gTipo), zonales: lista(gZon), sucursales: lista(gSuc), proveedores: lista(gProv, 10) },
+    gestion: { vencimientos: venc, horasPromedio: horas.length ? Math.round(sum_(horas, function (h) { return h; }) / horas.length * 10) / 10 : null,
+      nConHoras: horas.length, abiertas7: abiertas7, reincidencia: reincidencia, sinFoto: sinFoto, sinFirma: sinFirma, pendVencidos: pendVencidos },
+    opciones: opciones,
+    detalle: { ot: detalleOT, gastos: detalleGastos }
+  };
+}
+
+// ───────────────────────────── Utilidades ─────────────────────────────
+function txt_(v) { return v == null ? '' : (v instanceof Date ? fmt_(v, 'yyyy-MM-dd') : String(v).trim()); }
+function num_(v) {
+  if (typeof v === 'number') return isFinite(v) ? v : 0;
+  if (v == null || v === '') return 0;
+  let s = String(v).replace(/[$\s]/g, '');
+  if (/^-?[\d.]+,\d+$/.test(s)) s = s.replace(/\./g, '').replace(',', '.');     // 1.234,5
+  else if (/^-?\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');          // 132.811
+  const n = Number(s.replace(/,/g, ''));
+  return isFinite(n) ? n : 0;
+}
+function iso_(v) {
+  if (!v) return '';
+  if (v instanceof Date) return isNaN(v) ? '' : fmt_(v, 'yyyy-MM-dd');
+  if (typeof v === 'number') return fmt_(new Date(Math.round((v - 25569) * 864e5)), 'yyyy-MM-dd'); // serial de Excel
+  const s = String(v).trim();
+  let m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (m) return m[1] + '-' + m[2] + '-' + m[3];
+  m = s.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})/);
+  if (m) return m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2);
+  return '';
+}
+function isoHora_(v) {
+  if (!v) return '';
+  if (v instanceof Date) return isNaN(v) ? '' : fmt_(v, "yyyy-MM-dd'T'HH:mm");
+  const s = String(v).trim(), d = iso_(s);
+  const h = s.match(/(\d{1,2}):(\d{2})/);
+  return d ? d + 'T' + (h ? ('0' + h[1]).slice(-2) + ':' + h[2] : '00:00') : '';
+}
+function parseFechaHora_(s) {
+  const m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/);
+  return m ? new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]) : null;
+}
+function fmt_(d, p) { return Utilities.formatDate(d, CONFIG.TZ, p); }
+function dias_(a, b) { return Math.round((Date.UTC(+b.slice(0, 4), +b.slice(5, 7) - 1, +b.slice(8, 10)) - Date.UTC(+a.slice(0, 4), +a.slice(5, 7) - 1, +a.slice(8, 10))) / 864e5); }
+function sum_(arr, fn) { let s = 0; for (let i = 0; i < arr.length; i++) s += Number(fn(arr[i])) || 0; return s; }
+function cmpMovil_(a, b) { const na = parseFloat(a), nb = parseFloat(b); return (isNaN(na) || isNaN(nb)) ? String(a).localeCompare(String(b)) : na - nb; }
+function periodos_(desde, hasta, agrupar) {
+  const out = [];
+  if (agrupar === 'anio') { for (let y = +desde.slice(0, 4); y <= +hasta.slice(0, 4); y++) out.push(String(y)); return out; }
+  if (agrupar === 'mes') {
+    let y = +desde.slice(0, 4), m = +desde.slice(5, 7);
+    const yz = +hasta.slice(0, 4), mz = +hasta.slice(5, 7);
+    while (y < yz || (y === yz && m <= mz)) { out.push(y + '-' + ('0' + m).slice(-2)); m++; if (m > 12) { m = 1; y++; } }
+    return out;
+  }
+  let d = new Date(Date.UTC(+desde.slice(0, 4), +desde.slice(5, 7) - 1, +desde.slice(8, 10)));
+  const z = Date.UTC(+hasta.slice(0, 4), +hasta.slice(5, 7) - 1, +hasta.slice(8, 10));
+  while (d.getTime() <= z && out.length < 800) { out.push(d.toISOString().slice(0, 10)); d = new Date(d.getTime() + 864e5); }
+  return out;
+}
+
+/** Prueba rápida desde el editor: ver en el registro de ejecución los totales del mes. */
+function probar() {
+  const r = getDashboard({ recargar: true });
+  Logger.log(JSON.stringify({ meta: r.meta, kpi: r.kpi, moviles: r.porMovil.length }, null, 1));
+}
